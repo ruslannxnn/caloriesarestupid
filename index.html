@@ -60,7 +60,8 @@ const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const K='macro_v1';
 let S;try{S=JSON.parse(localStorage.getItem(K))}catch(e){}
-S=S||{goals:{cal:2200,p:150,c:220,f:70},key:'',model:'gemini-2.5-flash',days:{},saved:[]};
+S=S||{goals:{cal:2200,p:150,c:220,f:70},key:'',model:'gemini-3.5-flash-lite',days:{},saved:[]};
+if(!S.model||/^gemini-(1|2)\./.test(S.model))S.model="gemini-3.5-flash-lite";
 const save=()=>{try{localStorage.setItem(K,JSON.stringify(S))}catch(e){alert('Could not save data on this device.')}};
 const ymd=d=>new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10);
 let day=ymd(new Date()),D=null,busy=false,err='';
@@ -181,7 +182,7 @@ function openSettings(msg){
   <div class=g5 style="grid-template-columns:repeat(4,1fr)">${[['cal','kcal'],['p','Protein g'],['c','Carbs g'],['f','Fat g']].map(([k,l])=>`<div><label>${l}</label><input type=number inputmode=numeric value="${g[k]}" onchange="S.goals.${k}=+this.value||0;save()"></div>`).join('')}</div>
   <label class=l>Gemini API key</label><input id=key type=password value="${esc(S.key)}" placeholder="Paste key" onchange="S.key=this.value.trim();save()">
   <div class=hint>Free key from aistudio.google.com/apikey. It stays on this phone and is sent only to Google. On the free tier Google may use your photos to improve its products.</div>
-  <label class=l>Model</label><input value="${esc(S.model)}" onchange="S.model=this.value.trim()||'gemini-2.5-flash';save()">
+  <label class=l>Model</label><input value="${esc(S.model)}" onchange="S.model=this.value.trim()||'gemini-3.5-flash-lite';save()">
   <label class=l>Backup</label>
   <textarea id=bk placeholder="Tap Backup, then copy this text somewhere safe. To restore, paste it here and tap Restore."></textarea>
   <div class=row><button onclick="$('#bk').value=JSON.stringify(S)">Backup</button><button onclick="restore()">Restore</button></div>
