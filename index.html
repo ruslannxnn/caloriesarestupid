@@ -19,7 +19,8 @@ button{font:inherit;color:inherit;background:var(--card);border:1px solid var(--
 button.pri{background:var(--ac);color:var(--acx);border-color:var(--ac);font-weight:600}
 button.sm{padding:6px 10px;font-size:14px}
 button.del{color:var(--p)}
-input{font:inherit;color:var(--tx);background:var(--bg);border:1px solid var(--bd);border-radius:10px;padding:9px 10px;width:100%;min-width:0}
+input,textarea{font:inherit;color:var(--tx);background:var(--bg);border:1px solid var(--bd);border-radius:10px;padding:9px 10px;width:100%;min-width:0}
+textarea{resize:none;height:64px}
 .top{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
 .top h1{font-size:18px;margin:0;text-align:center;flex:1}
 .card{background:var(--card);border:1px solid var(--bd);border-radius:16px;padding:14px;margin-bottom:12px}
@@ -27,8 +28,10 @@ input{font:inherit;color:var(--tx);background:var(--bg);border:1px solid var(--b
 .left small{font-size:14px;font-weight:400;color:var(--mu);letter-spacing:0}
 .bar{margin-top:10px}.bl{display:flex;justify-content:space-between;font-size:14px;color:var(--mu);margin-bottom:3px}
 .bt{height:10px;background:var(--bg);border-radius:6px;overflow:hidden}.bt i{display:block;height:100%;border-radius:6px}
-.acts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px}
-.meal h3{margin:0;font-size:16px}.mh{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.acts{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}
+.acts button{padding:12px 6px;font-weight:600;line-height:1.2}.acts small{display:block;font-weight:400;font-size:12px;opacity:.75;margin-top:2px}
+.mh{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.mh h3{margin:0;font-size:16px}
 .mu{color:var(--mu);font-size:13px}
 .li{display:flex;justify-content:space-between;gap:8px;font-size:14px;padding:3px 0;border-top:1px solid var(--bd)}
 .li.ex{background:var(--ex);margin:0 -6px;padding:3px 6px;border-radius:6px}
@@ -37,19 +40,23 @@ input{font:inherit;color:var(--tx);background:var(--bg);border:1px solid var(--b
 .sh{background:var(--bg);max-width:560px;margin:calc(env(safe-area-inset-top) + 12px) auto 0;border-radius:20px 20px 0 0;padding:14px 14px calc(env(safe-area-inset-bottom) + 40px);min-height:calc(100% - 12px)}
 .sh h2{margin:0 0 10px;font-size:18px}
 .it{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:10px;margin-bottom:10px}
-.it.ex{background:var(--ex)}
+.adds{margin-top:10px;border-left:3px solid var(--c);padding-left:8px}
+.ah{font-size:12px;color:var(--mu);margin-bottom:6px}
+.ad{background:var(--ex);border-radius:10px;padding:8px;margin-bottom:6px}
+.ad.off{opacity:.45}
+.cb{width:24px;height:24px;flex:none;accent-color:var(--ac)}
 .g5{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-top:8px}
 .g5 label{font-size:11px;color:var(--mu);display:block}
 .g5 input{padding:7px 4px;text-align:center}
-.r{display:flex;gap:6px}
+.r{display:flex;gap:6px;align-items:center}
 .chk{display:flex;gap:8px;align-items:center;font-size:13px;color:var(--mu);margin-top:8px}.chk input{width:auto}
 .tot{display:grid;grid-template-columns:auto 1fr 1fr 1fr 1fr;gap:4px 10px;font-size:14px;margin:10px 0}
-.tot b{font-weight:600}.tot span:nth-child(5n+1){color:var(--mu)}
+.tot span:nth-child(5n+1){color:var(--mu)}
 .msg{padding:40px 10px;text-align:center;color:var(--mu)}
 .err{color:var(--p);font-size:14px;margin:8px 0}
-textarea{width:100%;height:70px;font:12px monospace;background:var(--bg);color:var(--tx);border:1px solid var(--bd);border-radius:10px;padding:8px}
 .hint{font-size:12px;color:var(--mu);margin:4px 0 12px}
 label.l{font-size:13px;color:var(--mu);display:block;margin-top:10px}
+#bk{font:12px monospace;height:70px}
 </style>
 </head>
 <body>
@@ -58,23 +65,27 @@ label.l{font-size:13px;color:var(--mu);display:block;margin-top:10px}
 <script>
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const K='macro_v1';
+const K='macro_v1',MODEL='gemini-3.5-flash-lite';
 let S;try{S=JSON.parse(localStorage.getItem(K))}catch(e){}
-S=S||{goals:{cal:2200,p:150,c:220,f:70},key:'',model:'gemini-3.5-flash-lite',days:{},saved:[]};
-if(!S.model||/^gemini-(1|2)\./.test(S.model))S.model="gemini-3.5-flash-lite";
+S=S||{goals:{cal:2200,p:150,c:220,f:70},key:'',model:MODEL,days:{},saved:[]};
+if(!S.model||/^gemini-(1|2)\./.test(S.model))S.model=MODEL;
+/* migrate older flat "extra" items into base foods with attached add-ons */
+const mig=items=>{const out=[];items.forEach(i=>{const o={name:i.name,grams:i.grams,cal:i.cal,p:i.p,c:i.c,f:i.f};if(i.extra&&out.length)out[out.length-1].adds.push({...o,on:true});else out.push({...o,adds:i.adds||[]})});return out};
+Object.values(S.days).flat().concat(S.saved).forEach(m=>m.items=mig(m.items));
 const save=()=>{try{localStorage.setItem(K,JSON.stringify(S))}catch(e){alert('Could not save data on this device.')}};
 const ymd=d=>new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10);
-let day=ymd(new Date()),D=null,busy=false,err='';
+let day=ymd(new Date()),D=null,err='',txt='';
 const R=n=>Math.round(+n||0);
 const uid=()=>Math.random().toString(36).slice(2,10);
-const sum=(items,ex)=>items.filter(i=>ex===undefined||!!i.extra===ex).reduce((a,i)=>({cal:a.cal+(+i.cal||0),p:a.p+(+i.p||0),c:a.c+(+i.c||0),f:a.f+(+i.f||0)}),{cal:0,p:0,c:0,f:0});
 const clone=o=>JSON.parse(JSON.stringify(o));
+const sum=(items,mode)=>{const a={cal:0,p:0,c:0,f:0};const add=x=>{for(const k in a)a[k]+=+x[k]||0};items.forEach(i=>{if(mode!=='add')add(i);if(mode!=='base')(i.adds||[]).forEach(x=>{if(x.on!==false)add(x)})});return a};
+const blank=()=>({name:'',grams:100,cal:0,p:0,c:0,f:0,adds:[]});
+const norm=a=>(a||[]).map(i=>({name:i.name||'Food',grams:+i.grams||0,cal:+i.cal||0,p:+i.p||0,c:+i.c||0,f:+i.f||0,adds:(i.adds||[]).map(x=>({name:x.name||'Added',grams:+x.grams||0,cal:+x.cal||0,p:+x.p||0,c:+x.c||0,f:+x.f||0,on:true}))}));
 
 function shift(n){const d=new Date(day+'T12:00:00');d.setDate(d.getDate()+n);day=ymd(d);render()}
 function render(){
-  const meals=S.days[day]||[],t=sum(meals.flatMap(m=>m.items)),g=S.goals;
+  const meals=S.days[day]||[],t=sum(meals.flatMap(m=>m.items)),g=S.goals,rem=g.cal-t.cal;
   const bar=(l,v,gl,col,u)=>`<div class=bar><div class=bl><span>${l}</span><span>${R(v)} / ${gl}${u}</span></div><div class=bt><i style="width:${Math.min(100,gl?v/gl*100:0)}%;background:var(${col})"></i></div></div>`;
-  const rem=g.cal-t.cal;
   const label=day===ymd(new Date())?'Today':new Date(day+'T12:00:00').toLocaleDateString(undefined,{weekday:'short',day:'numeric',month:'short'});
   $('#app').innerHTML=`
   <div class=top><button onclick="shift(-1)">‹</button><h1>${label}</h1><button onclick="shift(1)">›</button><button onclick="openSettings()">⚙︎</button></div>
@@ -83,43 +94,52 @@ function render(){
     ${bar('Calories',t.cal,g.cal,'--ac',' kcal')}${bar('Protein',t.p,g.p,'--p',' g')}${bar('Carbs',t.c,g.c,'--c',' g')}${bar('Fat',t.f,g.f,'--f',' g')}
   </div>
   <div class=acts>
-    <button class=pri onclick="pick('meal')">Photo of meal</button>
-    <button class=pri onclick="pick('label')">Photo of label</button>
-    <button onclick="openSaved()">Saved meals</button>
-    <button onclick="newManual()">Add manually</button>
+    <button class=pri onclick="pick()">Photo<small>meal or label</small></button>
+    <button class=pri onclick="newManual()">Manual<small>enter macros</small></button>
+    <button class=pri onclick="openSaved()">Saved<small>your meals</small></button>
   </div>
-  ${meals.length?meals.map(m=>{const s=sum(m.items);return `<div class="card meal"><div class=mh><h3>${esc(m.name)}</h3><b>${R(s.cal)} kcal</b></div>
+  <div class=card><textarea id=tx placeholder="Or write what you ate, e.g. 2 eggs fried in butter, 2 slices of toast and a banana" oninput="txt=this.value">${esc(txt)}</textarea>
+    <div class=row style="margin-top:8px"><button class=pri style="flex:1" onclick="calcText()">Calculate macros</button></div></div>
+  ${meals.length?meals.map(m=>{const s=sum(m.items);return `<div class=card><div class=mh><h3>${esc(m.name)}</h3><b>${R(s.cal)} kcal</b></div>
     <div class=mu>P ${R(s.p)}g · C ${R(s.c)}g · F ${R(s.f)}g</div>
-    <div style="margin-top:8px">${m.items.map(i=>`<div class="li ${i.extra?'ex':''}"><span>${i.extra?'+ ':''}${esc(i.name)} <span class=mu>${R(i.grams)}g</span></span><span>${R(i.cal)}</span></div>`).join('')}</div>
-    <div class=row><button class=sm onclick="editMeal('${m.id}')">Edit</button><button class=sm onclick="favMeal('${m.id}')">Save for later</button><button class="sm del" onclick="delMeal('${m.id}')">Delete</button></div></div>`}).join(''):'<div class=msg>Nothing logged yet. Take a photo or add a saved meal.</div>'}`;
+    <div style="margin-top:8px">${m.items.map(i=>`<div class=li><span>${esc(i.name)} <span class=mu>${R(i.grams)}g</span></span><span>${R(i.cal)}</span></div>`+(i.adds||[]).filter(x=>x.on!==false).map(x=>`<div class="li ex"><span>+ ${esc(x.name)} <span class=mu>${R(x.grams)}g</span></span><span>${R(x.cal)}</span></div>`).join('')).join('')}</div>
+    <div class=row><button class=sm onclick="editMeal('${m.id}')">Edit</button><button class=sm onclick="favMeal('${m.id}')">Save for later</button><button class="sm del" onclick="delMeal('${m.id}')">Delete</button></div></div>`}).join(''):'<div class=mu style="text-align:center;padding:16px">Nothing logged yet.</div>'}`;
 }
 
-/* ---------- sheet ---------- */
 function sheet(h){const s=$('#sheet');s.hidden=false;s.innerHTML=`<div class=sh>${h}</div>`}
 function closeSheet(){$('#sheet').hidden=true;D=null;err='';render()}
 
 /* ---------- AI ---------- */
 function compress(file){return new Promise((ok,no)=>{const im=new Image(),u=URL.createObjectURL(file);im.onload=()=>{const k=Math.min(1,1024/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=im.width*k;c.height=im.height*k;c.getContext('2d').drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);ok(c.toDataURL('image/jpeg',.82).split(',')[1])};im.onerror=()=>no(new Error('Could not read that image'));im.src=u})}
 async function ai(prompt,img){
-  const r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${S.model}:generateContent`,{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':S.key},body:JSON.stringify({contents:[{parts:[{text:prompt},{inline_data:{mime_type:'image/jpeg',data:img}}]}],generationConfig:{responseMimeType:'application/json',temperature:.2}})});
+  const parts=[{text:prompt}];if(img)parts.push({inline_data:{mime_type:'image/jpeg',data:img}});
+  const r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${S.model}:generateContent`,{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':S.key},body:JSON.stringify({contents:[{parts}],generationConfig:{responseMimeType:'application/json',temperature:.2}})});
   const j=await r.json();if(!r.ok)throw new Error(j.error?.message||('Error '+r.status));
   const t=(j.candidates?.[0]?.content?.parts||[]).map(p=>p.text||'').join('');
   return JSON.parse(t.replace(/```json|```/g,'').trim());
 }
-const MEAL_P=n=>`You are a nutrition estimator. Look at this meal photo and return ONLY JSON: {"name":string,"items":[{"name":string,"grams":number,"cal":number,"p":number,"c":number,"f":number,"extra":boolean}]}. List each food as its own item with estimated weight in grams and the calories and protein/carbs/fat grams for that weight (raw/base food). Then add SEPARATE items with "extra":true for what cooking and preparation add (cooking oil, butter, sauces, dressings, breading, sugar) based on the visible cooking method; omit extras if none are likely. Use integers. ${n?'User note, treat as true: '+n:''}`;
-const LABEL_P=`Read this nutrition facts label and return ONLY JSON: {"name":string,"basis_grams":number,"cal":number,"p":number,"c":number,"f":number}. Use the PER 100 g column if present (basis_grams 100), otherwise the per-serving column (basis_grams = serving size in grams or ml). p=protein, c=carbohydrate, f=fat, all for that basis.`;
-function pick(kind){
-  if(!S.key){openSettings('Add your Gemini API key first.');return}
+const ITEMS=`"items":[{"name":string,"grams":number,"cal":number,"p":number,"c":number,"f":number,"adds":[{"name":string,"grams":number,"cal":number,"p":number,"c":number,"f":number}]}]. Each food is its own item with its estimated weight in grams and the calories and protein/carbs/fat grams of the plain base food at that weight. "adds" lists what cooking and preparation add to THAT food (cooking oil, butter, sauce, dressing, breading, sugar), based on the cooking method; use an empty array if nothing is added. Use integers.`;
+const PHOTO_P=n=>`Look at this photo. If it shows a nutrition facts label or table on packaging, return ONLY JSON {"type":"label","name":string,"basis_grams":number,"cal":number,"p":number,"c":number,"f":number}, using the PER 100 g column if present (basis_grams 100), otherwise the per-serving column (basis_grams = serving size in grams or ml); p=protein, c=carbohydrate, f=fat. Otherwise it is a meal: return ONLY JSON {"type":"meal","name":string,${ITEMS} ${n?'User note, treat as true: '+n:''}`;
+const TEXT_P=(t,n)=>`The user describes what they ate: "${t}". Use their quantities, or typical portions if none are given. Return ONLY JSON {"name":string,${ITEMS} ${n?'User note, treat as true: '+n:''}`;
+function needKey(){if(!S.key){openSettings('Add your Gemini API key first.');return true}}
+function pick(){
+  if(needKey())return;
   const i=document.createElement('input');i.type='file';i.accept='image/*';
-  i.onchange=async()=>{if(!i.files[0])return;D={kind,name:'',items:[],fav:false,img:null};sheet('<div class=msg>Reading photo…</div>');
+  i.onchange=async()=>{if(!i.files[0])return;D={kind:'meal',name:'',items:[],fav:false,img:null};sheet('<div class=msg>Reading photo…</div>');
     try{D.img=await compress(i.files[0]);await analyze('')}catch(e){err=e.message;editor()}};
   i.click();
+}
+function calcText(){
+  txt=($('#tx').value||'').trim();if(!txt)return;if(needKey())return;
+  D={kind:'text',text:txt,name:'',items:[],fav:false};analyze('');
 }
 async function analyze(note){
   sheet('<div class=msg>Analyzing…</div>');
   try{
-    if(D.kind==='label'){const r=await ai(LABEL_P,D.img);D.name=r.name||'Product';D.items=[{name:D.name,grams:+r.basis_grams||100,cal:+r.cal||0,p:+r.p||0,c:+r.c||0,f:+r.f||0,extra:false}]}
-    else{const r=await ai(MEAL_P(note),D.img);D.name=D.name||r.name||'Meal';D.items=(r.items||[]).map(i=>({name:i.name,grams:+i.grams||0,cal:+i.cal||0,p:+i.p||0,c:+i.c||0,f:+i.f||0,extra:!!i.extra}))}
+    if(D.img){const r=await ai(PHOTO_P(note),D.img);
+      if(r.type==='label'){D.kind='label';D.name=D.name||r.name||'Product';D.items=[{name:r.name||'Product',grams:+r.basis_grams||100,cal:+r.cal||0,p:+r.p||0,c:+r.c||0,f:+r.f||0,adds:[]}]}
+      else{D.kind='meal';D.name=D.name||r.name||'Meal';D.items=norm(r.items)}}
+    else{const r=await ai(TEXT_P(D.text,note));D.name=D.name||r.name||'Meal';D.items=norm(r.items)}
     err='';
   }catch(e){err='Analysis failed: '+e.message}
   editor();
@@ -127,32 +147,38 @@ async function analyze(note){
 
 /* ---------- editor ---------- */
 function newManual(){D={kind:'manual',name:'',items:[blank()],fav:false};editor()}
-const blank=()=>({name:'',grams:100,cal:0,p:0,c:0,f:0,extra:false});
+const inputs=(o,fn)=>`<div class=g5>${[['grams','g'],['cal','kcal'],['p','P'],['c','C'],['f','F']].map(([k,l])=>`<div><label>${l}</label><input type=number inputmode=decimal step=any value="${R(o[k])}" onchange="${fn}'${k}',this.value)"></div>`).join('')}</div>`;
 function editor(){
-  const b=sum(D.items,false),a=sum(D.items,true),t=sum(D.items);
-  const row=(n,i)=>`<div class="it ${i.extra?'ex':''}"><div class=r><input value="${esc(i.name)}" placeholder="Food name" onchange="U(${n},'name',this.value)"><button class="sm del" onclick="rm(${n})">✕</button></div>
-  <div class=g5>${[['grams','g'],['cal','kcal'],['p','P'],['c','C'],['f','F']].map(([k,l])=>`<div><label>${l}</label><input type=number inputmode=decimal step=any value="${R(i[k])}" onchange="U(${n},'${k}',this.value)"></div>`).join('')}</div>
-  <label class=chk><input type=checkbox ${i.extra?'checked':''} onchange="U(${n},'extra',this.checked)">Added by cooking or prep (oil, sauce…)</label></div>`;
+  const b=sum(D.items,'base'),a=sum(D.items,'add'),t=sum(D.items);
+  const row=(i,n)=>`<div class=it><div class=r><input value="${esc(i.name)}" placeholder="Food name" onchange="U(${n},'name',this.value)"><button class="sm del" onclick="rm(${n})">✕</button></div>
+  ${inputs(i,`U(${n},`)}
+  <div class=adds><div class=ah>Cooking and preparation (tick to include)</div>
+  ${(i.adds||[]).map((x,m)=>`<div class="ad ${x.on===false?'off':''}"><div class=r><input type=checkbox class=cb ${x.on!==false?'checked':''} onchange="UA(${n},${m},'on',this.checked)"><input value="${esc(x.name)}" placeholder="e.g. Olive oil" onchange="UA(${n},${m},'name',this.value)"><button class="sm del" onclick="rmA(${n},${m})">✕</button></div>${inputs(x,`UA(${n},${m},`)}</div>`).join('')}
+  <button class=sm onclick="addA(${n})">+ Add cooking / prep</button></div></div>`;
   sheet(`<h2>${D.kind==='label'?'Label':D.kind==='manual'?'New meal':'Meal'}</h2>
   <input value="${esc(D.name)}" placeholder="Meal name" onchange="D.name=this.value">
   ${err?`<div class=err>${esc(err)}</div>`:''}
-  <div class=hint style="margin-top:8px">Changing grams rescales that item's calories and macros. Edit any number directly to override it.</div>
-  ${D.items.map((i,n)=>row(n,i)).join('')}
-  <div class=row><button class=sm onclick="D.items.push(blank());editor()">+ Food</button><button class=sm onclick="D.items.push({...blank(),name:'Cooking oil',grams:10,cal:90,f:10,extra:true});editor()">+ Oil / extra</button></div>
+  <div class=hint style="margin-top:8px">Changing grams rescales that line. Edit any number directly to override it. Untick a cooking/prep line to leave it out.</div>
+  ${D.items.map(row).join('')}
+  <div class=row><button class=sm onclick="D.items.push(blank());editor()">+ Food</button></div>
   <div class=tot><span></span><b>kcal</b><b>P</b><b>C</b><b>F</b>
    <span>Base</span>${[b.cal,b.p,b.c,b.f].map(v=>`<span>${R(v)}</span>`).join('')}
-   <span>Added</span>${[a.cal,a.p,a.c,a.f].map(v=>`<span>${R(v)}</span>`).join('')}
+   <span>Cooking/prep</span>${[a.cal,a.p,a.c,a.f].map(v=>`<span>${R(v)}</span>`).join('')}
    <span><b>Total</b></span>${[t.cal,t.p,t.c,t.f].map(v=>`<b>${R(v)}</b>`).join('')}</div>
-  ${D.img&&D.kind==='meal'?`<label class=l>Fix the estimate (e.g. "fried in 1 tbsp olive oil", "200g rice")</label><div class=r><input id=note placeholder="Add a note"><button onclick="analyze($('#note').value)">Re-analyze</button></div>`:''}
+  ${D.img||D.text?`<label class=l>Fix the estimate (e.g. "fried in 1 tbsp olive oil", "200g rice")</label><div class=r><input id=note placeholder="Add a note"><button onclick="analyze($('#note').value)">Re-analyze</button></div>`:''}
   <label class=chk><input type=checkbox ${D.fav?'checked':''} onchange="D.fav=this.checked">Also save to my saved meals</label>
   <div class=row style="margin-top:14px"><button class=pri style="flex:1" onclick="commit()">${D.editId?'Save changes':'Add to '+(day===ymd(new Date())?'today':'this day')}</button><button onclick="closeSheet()">Cancel</button></div>`);
 }
-function U(n,k,v){const i=D.items[n];
-  if(k==='name')i.name=v;else if(k==='extra')i.extra=v;
+function setv(i,k,v){
+  if(k==='name')i.name=v;else if(k==='on')i.on=v;
   else if(k==='grams'){const o=+i.grams,g=Math.max(0,+v||0);if(o>0)['cal','p','c','f'].forEach(x=>i[x]=(+i[x]||0)*g/o);i.grams=g}
   else i[k]=+v||0;
-  editor()}
+}
+function U(n,k,v){setv(D.items[n],k,v);editor()}
+function UA(n,m,k,v){setv(D.items[n].adds[m],k,v);editor()}
 function rm(n){D.items.splice(n,1);editor()}
+function rmA(n,m){D.items[n].adds.splice(m,1);editor()}
+function addA(n){D.items[n].adds.push({name:'Cooking oil',grams:10,cal:90,p:0,c:0,f:10,on:true});editor()}
 function commit(){
   D.items=D.items.filter(i=>i.name||i.cal);
   if(!D.items.length){err='Add at least one food.';return editor()}
@@ -160,16 +186,17 @@ function commit(){
   const L=S.days[day]=S.days[day]||[];
   if(D.editId){const k=L.findIndex(x=>x.id===D.editId);if(k>=0)L[k]=m;else L.push(m)}else L.push(m);
   if(D.fav)S.saved.push({id:uid(),name:m.name,items:clone(m.items)});
+  if(D.kind==='text')txt='';
   save();closeSheet();
 }
 const findMeal=id=>(S.days[day]||[]).find(m=>m.id===id);
 function editMeal(id){const m=findMeal(id);D={kind:'manual',editId:id,name:m.name,items:clone(m.items),fav:false};editor()}
 function delMeal(id){if(confirm('Delete this meal?')){S.days[day]=S.days[day].filter(m=>m.id!==id);save();render()}}
-function favMeal(id){const m=findMeal(id);S.saved.push({id:uid(),name:m.name,items:clone(m.items)});save();alert('Saved. Find it under Saved meals.')}
+function favMeal(id){const m=findMeal(id);S.saved.push({id:uid(),name:m.name,items:clone(m.items)});save();alert('Saved. Find it under Saved.')}
 
 /* ---------- saved meals ---------- */
 function openSaved(){
-  sheet(`<h2>Saved meals</h2>${S.saved.length?S.saved.map(m=>{const s=sum(m.items);return `<div class=card><div class=mh><h3 style="margin:0;font-size:16px">${esc(m.name)}</h3><b>${R(s.cal)} kcal</b></div><div class=mu>P ${R(s.p)}g · C ${R(s.c)}g · F ${R(s.f)}g</div><div class=row><button class="pri sm" onclick="useSaved('${m.id}')">Add</button><button class="sm del" onclick="delSaved('${m.id}')">Delete</button></div></div>`}).join(''):'<div class=msg>No saved meals yet. Use "Save for later" on any logged meal.</div>'}<button onclick="closeSheet()">Close</button>`);
+  sheet(`<h2>Saved meals</h2>${S.saved.length?S.saved.map(m=>{const s=sum(m.items);return `<div class=card><div class=mh><h3>${esc(m.name)}</h3><b>${R(s.cal)} kcal</b></div><div class=mu>P ${R(s.p)}g · C ${R(s.c)}g · F ${R(s.f)}g</div><div class=row><button class="pri sm" onclick="useSaved('${m.id}')">Add</button><button class="sm del" onclick="delSaved('${m.id}')">Delete</button></div></div>`}).join(''):'<div class=msg>No saved meals yet. Use "Save for later" on any logged meal.</div>'}<button onclick="closeSheet()">Close</button>`);
 }
 function useSaved(id){const m=S.saved.find(x=>x.id===id);D={kind:'manual',name:m.name,items:clone(m.items),fav:false};editor()}
 function delSaved(id){S.saved=S.saved.filter(x=>x.id!==id);save();openSaved()}
@@ -180,15 +207,15 @@ function openSettings(msg){
   sheet(`<h2>Settings</h2>${msg?`<div class=err>${esc(msg)}</div>`:''}
   <label class=l>Daily goals</label>
   <div class=g5 style="grid-template-columns:repeat(4,1fr)">${[['cal','kcal'],['p','Protein g'],['c','Carbs g'],['f','Fat g']].map(([k,l])=>`<div><label>${l}</label><input type=number inputmode=numeric value="${g[k]}" onchange="S.goals.${k}=+this.value||0;save()"></div>`).join('')}</div>
-  <label class=l>Gemini API key</label><input id=key type=password value="${esc(S.key)}" placeholder="Paste key" onchange="S.key=this.value.trim();save()">
-  <div class=hint>Free key from aistudio.google.com/apikey. It stays on this phone and is sent only to Google. On the free tier Google may use your photos to improve its products.</div>
-  <label class=l>Model</label><input value="${esc(S.model)}" onchange="S.model=this.value.trim()||'gemini-3.5-flash-lite';save()">
+  <label class=l>Gemini API key</label><input type=password value="${esc(S.key)}" placeholder="Paste key" onchange="S.key=this.value.trim();save()">
+  <div class=hint>Free key from aistudio.google.com/apikey. It stays on this phone and is sent only to Google. On the free tier Google may use your photos and text to improve its products.</div>
+  <label class=l>Model</label><input value="${esc(S.model)}" onchange="S.model=this.value.trim()||MODEL;save()">
   <label class=l>Backup</label>
   <textarea id=bk placeholder="Tap Backup, then copy this text somewhere safe. To restore, paste it here and tap Restore."></textarea>
   <div class=row><button onclick="$('#bk').value=JSON.stringify(S)">Backup</button><button onclick="restore()">Restore</button></div>
   <div class=row style="margin-top:18px"><button class=pri style="flex:1" onclick="closeSheet()">Done</button></div>`);
 }
-function restore(){try{const o=JSON.parse($('#bk').value);if(!o.goals||!o.days)throw 0;S=o;save();alert('Restored.');closeSheet()}catch(e){alert('That backup text is not valid.')}}
+function restore(){try{const o=JSON.parse($('#bk').value);if(!o.goals||!o.days)throw 0;Object.values(o.days).flat().concat(o.saved||[]).forEach(m=>m.items=mig(m.items));S=o;save();alert('Restored.');closeSheet()}catch(e){alert('That backup text is not valid.')}}
 
 render();
 </script>
