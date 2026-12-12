@@ -100,10 +100,9 @@ function render(){
   </div>
   <div class=card><textarea id=tx placeholder="Or write what you ate, e.g. 2 eggs fried in butter, 2 slices of toast and a banana" oninput="txt=this.value">${esc(txt)}</textarea>
     <div class=row style="margin-top:8px"><button class=pri style="flex:1" onclick="calcText()">Calculate macros</button></div></div>
-  ${meals.length?meals.map(m=>{const s=sum(m.items);return `<div class=card><div class=mh><h3>${esc(m.name)}</h3><b>${R(s.cal)} kcal</b></div>
-    <div class=mu>P ${R(s.p)}g · C ${R(s.c)}g · F ${R(s.f)}g</div>
-    <div style="margin-top:8px">${m.items.map(i=>`<div class=li><span>${esc(i.name)} <span class=mu>${R(i.grams)}g</span></span><span>${R(i.cal)}</span></div>`+(i.adds||[]).filter(x=>x.on!==false).map(x=>`<div class="li ex"><span>+ ${esc(x.name)} <span class=mu>${R(x.grams)}g</span></span><span>${R(x.cal)}</span></div>`).join('')).join('')}</div>
-    <div class=row><button class=sm onclick="editMeal('${m.id}')">Edit</button><button class=sm onclick="favMeal('${m.id}')">Save for later</button><button class="sm del" onclick="delMeal('${m.id}')">Delete</button></div></div>`}).join(''):'<div class=mu style="text-align:center;padding:16px">Nothing logged yet.</div>'}`;
+  ${meals.length?[...meals].sort((a,b)=>(a.time||'').localeCompare(b.time||'')).map(m=>{const s=sum(m.items);return `<div class=card><div class=mh><h3>${esc(m.name)}</h3><b>${R(s.cal)} kcal</b></div>
+    <div class=mu>${m.time?m.time+' · ':''}P ${R(s.p)}g · C ${R(s.c)}g · F ${R(s.f)}g</div>
+    <div class=row><button class=sm onclick="editMeal('${m.id}')">Edit</button><button class=sm onclick="favMeal('${m.id}')">Save</button><button class="sm del" onclick="delMeal('${m.id}')">Delete</button></div></div>`}).join(''):'<div class=mu style="text-align:center;padding:16px">Nothing logged yet.</div>'}`;
 }
 
 function sheet(h){const s=$('#sheet');s.hidden=false;s.innerHTML=`<div class=sh>${h}</div>`}
@@ -149,6 +148,7 @@ async function analyze(note){
 function newManual(){D={kind:'manual',name:'',items:[blank()],fav:false};editor()}
 const inputs=(o,fn)=>`<div class=g5>${[['grams','g'],['cal','kcal'],['p','P'],['c','C'],['f','F']].map(([k,l])=>`<div><label>${l}</label><input type=number inputmode=decimal step=any value="${R(o[k])}" onchange="${fn}'${k}',this.value)"></div>`).join('')}</div>`;
 function editor(){
+  if(D.time===undefined)D.time=new Date().toTimeString().slice(0,5);
   const b=sum(D.items,'base'),a=sum(D.items,'add'),t=sum(D.items);
   const row=(i,n)=>`<div class=it><div class=r><input value="${esc(i.name)}" placeholder="Food name" onchange="U(${n},'name',this.value)"><button class="sm del" onclick="rm(${n})">✕</button></div>
   ${inputs(i,`U(${n},`)}
@@ -156,7 +156,7 @@ function editor(){
   ${(i.adds||[]).map((x,m)=>`<div class="ad ${x.on===false?'off':''}"><div class=r><input type=checkbox class=cb ${x.on!==false?'checked':''} onchange="UA(${n},${m},'on',this.checked)"><input value="${esc(x.name)}" placeholder="e.g. Olive oil" onchange="UA(${n},${m},'name',this.value)"><button class="sm del" onclick="rmA(${n},${m})">✕</button></div>${inputs(x,`UA(${n},${m},`)}</div>`).join('')}
   <button class=sm onclick="addA(${n})">+ Add cooking / prep</button></div></div>`;
   sheet(`<h2>${D.kind==='label'?'Label':D.kind==='manual'?'New meal':'Meal'}</h2>
-  <input value="${esc(D.name)}" placeholder="Meal name" onchange="D.name=this.value">
+  <div class=r><input value="${esc(D.name)}" placeholder="Meal name" onchange="D.name=this.value"><input type=time value="${D.time}" style="width:116px;flex:none" onchange="D.time=this.value"></div>
   ${err?`<div class=err>${esc(err)}</div>`:''}
   <div class=hint style="margin-top:8px">Changing grams rescales that line. Edit any number directly to override it. Untick a cooking/prep line to leave it out.</div>
   ${D.items.map(row).join('')}
@@ -182,7 +182,7 @@ function addA(n){D.items[n].adds.push({name:'Cooking oil',grams:10,cal:90,p:0,c:
 function commit(){
   D.items=D.items.filter(i=>i.name||i.cal);
   if(!D.items.length){err='Add at least one food.';return editor()}
-  const m={id:D.editId||uid(),name:D.name||'Meal',items:clone(D.items)};
+  const m={id:D.editId||uid(),name:D.name||'Meal',time:D.time||'',items:clone(D.items)};
   const L=S.days[day]=S.days[day]||[];
   if(D.editId){const k=L.findIndex(x=>x.id===D.editId);if(k>=0)L[k]=m;else L.push(m)}else L.push(m);
   if(D.fav)S.saved.push({id:uid(),name:m.name,items:clone(m.items)});
@@ -190,7 +190,7 @@ function commit(){
   save();closeSheet();
 }
 const findMeal=id=>(S.days[day]||[]).find(m=>m.id===id);
-function editMeal(id){const m=findMeal(id);D={kind:'manual',editId:id,name:m.name,items:clone(m.items),fav:false};editor()}
+function editMeal(id){const m=findMeal(id);D={kind:'manual',editId:id,name:m.name,time:m.time||'',items:clone(m.items),fav:false};editor()}
 function delMeal(id){if(confirm('Delete this meal?')){S.days[day]=S.days[day].filter(m=>m.id!==id);save();render()}}
 function favMeal(id){const m=findMeal(id);S.saved.push({id:uid(),name:m.name,items:clone(m.items)});save();alert('Saved. Find it under Saved.')}
 
