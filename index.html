@@ -282,12 +282,12 @@ function wDel(k){if(confirm('Delete this weigh-in?')){delete S.weights[k];save()
 /* ---------- recipes ---------- */
 S.recipes=S.recipes||[];
 let RC=null,pend=[],idea='',rnote='';
-const FMT=`Return ONLY JSON {"title":string,"servings":number,"ingredients":[{"name":string,"qty":number,"unit":string,"cal":number,"p":number,"c":number,"f":number}],"steps":[string],"changes":string}. cal/p/c/f are for the WHOLE quantity of that ingredient used in the recipe (not per 100 g), as integers. Use the units g, ml, tbsp, tsp, cup or pcs, and grams for meat, fish, grains and other solids. Use RAW or dry values for ingredients that get cooked in the recipe unless the ingredient says cooked. Include oil, butter, sauces and any seasoning with calories as ingredients. Steps are short and clear. "changes" is one short sentence on what you changed ("New recipe" for a new one).`;
+const FMT=`Return ONLY JSON {"title":string,"servings":number,"ingredients":[{"name":string,"state":"raw"|"cooked"|"as is","qty":number,"unit":string,"cal":number,"p":number,"c":number,"f":number}],"steps":[string],"changes":string}. cal/p/c/f are for the WHOLE quantity of that ingredient used in the recipe (not per 100 g), as integers. Use the units g, ml, tbsp, tsp, cup or pcs, and grams for meat, fish, grains and other solids. "state" is the condition the quantity is weighed in, and the macros must match it. Meat, fish, eggs, vegetables, rice, pasta and grains that get cooked in the recipe are weighed RAW or dry by default (state "raw"). Use "cooked" only if the user says so or the ingredient is already cooked, such as leftover rice or cooked chicken. Raw and cooked values differ a lot per gram (chicken breast: raw about 120 kcal and 23 g protein per 100 g, cooked about 165 kcal and 31 g protein; dry rice or pasta about 350 kcal per 100 g, cooked about 130), so never mix them up. Use "as is" for packaged or ready foods, oils, sauces, spices and liquids. Include oil, butter, sauces and any seasoning with calories as ingredients. Steps are short and clear. "changes" is one short sentence on what you changed ("New recipe" for a new one).`;
 const strip=r=>({title:r.title,servings:r.servings,ingredients:r.ingredients,steps:r.steps});
 const BUILD_P=t=>`Build a recipe from what the user wrote. It may be a short idea, a full recipe, a link, or a mix. If it is a full recipe, keep its ingredients, amounts and steps as written and work out the macros. If it is an idea or a link, create a good recipe from it (take the ideas and style from links, do not copy word for word). Default to 2 servings unless stated. User input: "${t}". ${FMT}`;
-const REFINE_P=(r,note)=>`Current recipe JSON: ${JSON.stringify(strip(r))}. Earlier notes from the user about this recipe (context): ${(r.notes||[]).map(x=>x.t).join(' | ')||'none'}. NEW REQUEST from the user (follow it, it overrides your assumptions): "${note}". Update the recipe: swap or drop ingredients the user lacks, change the taste or style, fix problems they report after cooking, or match attached photos of the exact products or labels they use (use the real nutrition values, scaled to the quantity in the recipe). Keep everything else unless the change requires it. Return the full updated recipe. ${FMT}`;
+const REFINE_P=(r,note)=>`Current recipe JSON: ${JSON.stringify(strip(r))}. Earlier notes from the user about this recipe (context): ${(r.notes||[]).map(x=>x.t).join(' | ')||'none'}. NEW REQUEST from the user (follow it, it overrides your assumptions): "${note}". Update the recipe: swap or drop ingredients the user lacks, change the taste or style, fix problems they report after cooking, or match attached photos of the exact products or labels they use (use the real nutrition values, scaled to the quantity in the recipe). Keep everything else, including each ingredient's raw or cooked state, unless the change requires it. If the user says an ingredient is raw or cooked, set its state and use the matching values. Return the full updated recipe. ${FMT}`;
 function urlOpts(t){const u=(t.match(/https?:\/\/[^\s)]+/g)||[]),yt=u.find(x=>/youtu\.?be/.test(x)),o={has:u.length>0};if(yt)o.parts=[{file_data:{file_uri:yt}}];if(u.some(x=>x!==yt))o.tools=[{url_context:{}}];return o}
-const normR=r=>({title:r.title||'Recipe',servings:Math.max(1,+r.servings||1),ingredients:(r.ingredients||[]).map(i=>({name:i.name||'Ingredient',qty:+i.qty||0,unit:i.unit||'g',cal:+i.cal||0,p:+i.p||0,c:+i.c||0,f:+i.f||0})),steps:(r.steps||[]).map(String),notes:[],changes:r.changes||''});
+const normR=r=>({title:r.title||'Recipe',servings:Math.max(1,+r.servings||1),ingredients:(r.ingredients||[]).map(i=>({name:i.name||'Ingredient',state:i.state||'as is',qty:+i.qty||0,unit:i.unit||'g',cal:+i.cal||0,p:+i.p||0,c:+i.c||0,f:+i.f||0})),steps:(r.steps||[]).map(String),notes:[],changes:r.changes||''});
 const rsum=r=>r.ingredients.reduce((a,i)=>({cal:a.cal+i.cal,p:a.p+i.p,c:a.c+i.c,f:a.f+i.f}),{cal:0,p:0,c:0,f:0});
 const per=r=>{const t=rsum(r),s=r.servings||1;return{cal:t.cal/s,p:t.p/s,c:t.c/s,f:t.f/s}};
 const fq=q=>String(+(+q).toFixed(q<10?1:0));
@@ -313,26 +313,26 @@ function rShow(){
   const t=rsum(RC),p=per(RC);
   sheet(`<div class=mh><h2>${esc(RC.title)}</h2><button class=sm onclick="closeSheet()">Close</button></div>
   <div class=card><div class=mu>Per serving · ${RC.servings} serving${RC.servings==1?'':'s'}</div><div class="big k">${R(p.cal)} <small class=mu>kcal</small></div><div style="margin-top:4px">${mac(p)}</div><div class=mu style="margin-top:6px">Whole recipe: ${R(t.cal)} kcal</div></div>
-  <div class=card><label class=l style="margin-top:0">Ingredients</label>${RC.ingredients.map(i=>`<div class=li><span>${esc(i.name)}</span><span>${fq(i.qty)} ${esc(i.unit)}</span></div>`).join('')}</div>
+  <div class=card><label class=l style="margin-top:0">Ingredients</label>${RC.ingredients.map(i=>`<div class=li><span>${esc(i.name)}${i.state==='raw'||i.state==='cooked'?` <span class=mu>(${i.state})</span>`:''}</span><span>${fq(i.qty)} ${esc(i.unit)}</span></div>`).join('')}</div>
   <div class=card><label class=l style="margin-top:0">Instructions</label><ol>${RC.steps.map(s=>`<li>${esc(s)}</li>`).join('')}</ol></div>
   <div class=r><span class=mu style="white-space:nowrap">Servings eaten</span><input id=se type=number step=0.5 min=0.5 value=1 style="width:80px;flex:none"><button class=pri style="flex:1" onclick="rAdd()">Add to tracker</button></div>
   <div class=row><button style="flex:1" onclick="rEdit()">Edit and adjust</button><button class=del onclick="rDel()">Delete</button></div>`);
 }
 function rAdd(){
   const se=Math.max(.1,+$('#se').value||1),k=se/(RC.servings||1);
-  const items=RC.ingredients.map(i=>{const w=i.unit==='g'||i.unit==='ml',q=i.qty*k;return{name:w?i.name:`${i.name} (${fq(q)} ${i.unit})`,state:'as is',grams:w?+q.toFixed(1):0,cal:i.cal*k,p:i.p*k,c:i.c*k,f:i.f*k,adds:[]}});
+  const items=RC.ingredients.map(i=>{const w=i.unit==='g'||i.unit==='ml',q=i.qty*k;return{name:w?i.name:`${i.name} (${fq(q)} ${i.unit})`,state:i.state||'as is',grams:w?+q.toFixed(1):0,cal:i.cal*k,p:i.p*k,c:i.c*k,f:i.f*k,adds:[]}});
   D={kind:'manual',name:se===1?RC.title:`${RC.title} (${se} servings)`,items,fav:false,fromRecipe:true};editor();
 }
 function rDel(){if(confirm('Delete this recipe?')){S.recipes=S.recipes.filter(x=>x.id!==RC.id);save();closeSheet()}}
 function rEdit(){pend=[];rnote='';err='';rEditor()}
 function rEditor(){
   const p=per(RC);
-  const ir=(i,n)=>`<div class=it><div class=r><input value="${esc(i.name)}" placeholder="Ingredient" onchange="RU(${n},'name',this.value)"><input value="${esc(i.unit)}" style="width:64px;flex:none" onchange="RU(${n},'unit',this.value)"><button class="sm del" onclick="RX(${n})">✕</button></div>${inputs(i,`RU(${n},`,'qty','amt')}</div>`;
+  const ir=(i,n)=>`<div class=it><div class=r><input value="${esc(i.name)}" placeholder="Ingredient" onchange="RU(${n},'name',this.value)"><button class="sm del" onclick="RX(${n})">✕</button></div><div class=r style="margin-top:6px"><select style="flex:1" onchange="rState(${n},this.value)">${['raw','cooked','as is'].map(o=>`<option ${(i.state||'as is')===o?'selected':''}>${o}</option>`).join('')}</select><input value="${esc(i.unit)}" placeholder="unit" style="width:90px;flex:none" onchange="RU(${n},'unit',this.value)"></div>${inputs(i,`RU(${n},`,'qty','amt')}</div>`;
   sheet(`<h2>Edit recipe</h2>
   <input value="${esc(RC.title)}" onchange="RC.title=this.value;save()">
   <div class=r style="margin-top:8px"><span class=mu>Servings</span><input type=number min=1 step=1 value="${RC.servings}" style="width:90px;flex:none" onchange="RC.servings=Math.max(1,+this.value||1);save();rEditor()"></div>
   <div class=card style="margin-top:10px"><div class=mu>Per serving</div><div><b class=k>${R(p.cal)} kcal</b> · ${mac(p)}</div></div>
-  <div class=hint>Changing an amount rescales that ingredient's macros. Edit any number directly to override it.</div>
+  <div class=hint>Changing an amount rescales that ingredient's macros. Switching raw/cooked recalculates it for the same amount. Edit any number directly to override it.</div>
   ${RC.ingredients.map(ir).join('')}
   <div class=row><button class=sm onclick="RC.ingredients.push({name:'',qty:100,unit:'g',cal:0,p:0,c:0,f:0});save();rEditor()">+ Ingredient</button></div>
   <label class=l>Instructions</label>
@@ -357,6 +357,14 @@ async function rUpdate(){
   sheet('<div class=msg>Updating recipe…</div>');
   try{const r=normR(await ai(REFINE_P(RC,n),pend,o));r.id=RC.id;r.notes=[...(RC.notes||[]),{d:ymd(new Date()),t:n}];const k=S.recipes.findIndex(x=>x.id===RC.id);S.recipes[k]=r;RC=r;pend=[];rnote='';err='';save()}
   catch(e){err='Update failed: '+e.message+(pend.length?' Your photos are kept: tap Update recipe to retry.':'')}
+  rEditor();
+}
+async function rState(n,v){
+  const i=RC.ingredients[n];i.state=v;save();
+  if(v==='as is'||!i.qty)return rEditor();
+  if(!S.key){err='Add your API key in Settings to recalculate.';return rEditor()}
+  sheet('<div class=msg>Recalculating…</div>');
+  try{const r=await ai(`Nutrition for ${fq(i.qty)} ${i.unit} of "${i.name}" weighed ${v}. Raw and cooked values differ a lot per gram, so use ${v} values. Return ONLY JSON {"cal":number,"p":number,"c":number,"f":number} with integers.`);['cal','p','c','f'].forEach(k=>i[k]=+r[k]||0);save();err=''}catch(e){err='Recalculation failed: '+e.message}
   rEditor();
 }
 function RU(n,k,v){setv(RC.ingredients[n],k,v);save();rEditor()}
