@@ -17,7 +17,7 @@
 html,body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.4 -apple-system,"SF Pro Text",system-ui,sans-serif;-webkit-text-size-adjust:100%}
 html{height:100%}
 body{height:100%;display:flex;flex-direction:column;overflow:hidden;padding-top:env(safe-area-inset-top)}
-#app,#wt{max-width:560px;margin:0 auto;padding:12px 14px}
+#app,#wt,#rc{max-width:560px;margin:0 auto;padding:12px 14px}
 #tabs{display:flex;gap:6px;max-width:560px;width:100%;margin:0 auto;padding:8px 14px 0}
 #tabs button{flex:1;padding:8px}
 #pager{flex:1;min-height:0;display:flex;overflow-x:auto;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch;scrollbar-width:none}
@@ -25,6 +25,7 @@ body{height:100%;display:flex;flex-direction:column;overflow:hidden;padding-top:
 #pager>section{flex:none;width:100%;height:100%;scroll-snap-align:start;scroll-snap-stop:always;overflow-y:auto;-webkit-overflow-scrolling:touch;padding-bottom:calc(env(safe-area-inset-bottom) + 24px)}
 .big{font-size:34px;font-weight:700;letter-spacing:-1px;line-height:1.1}
 .rng{display:flex;gap:6px;margin:10px 0 4px}.rng button{flex:1;padding:6px}
+ol{padding-left:20px;margin:6px 0}ol li{margin:8px 0}
 svg.ch{width:100%;height:auto;display:block}
 button{font:inherit;color:inherit;background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:10px 14px;cursor:pointer}
 button.pri{background:var(--ac);color:var(--acx);border-color:var(--ac);font-weight:600}
@@ -71,8 +72,8 @@ label.l{font-size:13px;color:var(--mu);display:block;margin-top:10px}
 </style>
 </head>
 <body>
-<div id="tabs"><button class=pri onclick="goPage(0)">Meals</button><button onclick="goPage(1)">Weight</button></div>
-<div id="pager"><section><div id="app"></div></section><section><div id="wt"></div></section></div>
+<div id="tabs"><button onclick="goPage(0)">Recipes</button><button class=pri onclick="goPage(1)">Meals</button><button onclick="goPage(2)">Weight</button></div>
+<div id="pager"><section><div id="rc"></div></section><section><div id="app"></div></section><section><div id="wt"></div></section></div>
 <div id="sheet" hidden></div>
 <script>
 const $=s=>document.querySelector(s);
@@ -119,16 +120,19 @@ function render(){
 }
 
 function sheet(h){const s=$('#sheet');s.hidden=false;s.innerHTML=`<div class=sh>${h}</div>`}
-function closeSheet(){$('#sheet').hidden=true;D=null;err='';render()}
+function closeSheet(){$('#sheet').hidden=true;D=null;err='';render();rRender()}
 
 /* ---------- AI ---------- */
 function compress(file){return new Promise((ok,no)=>{const im=new Image(),u=URL.createObjectURL(file);im.onload=()=>{const k=Math.min(1,1024/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=im.width*k;c.height=im.height*k;c.getContext('2d').drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);ok(c.toDataURL('image/jpeg',.82).split(',')[1])};im.onerror=()=>no(new Error('Could not read that image'));im.src=u})}
-async function ai(prompt,img){
-  const parts=[{text:prompt}];if(img)parts.push({inline_data:{mime_type:'image/jpeg',data:img}});
-  const r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${S.model}:generateContent`,{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':S.key},body:JSON.stringify({contents:[{parts}],generationConfig:{responseMimeType:'application/json',temperature:.2}})});
+async function ai(prompt,imgs,o={}){
+  const parts=[{text:prompt}];(Array.isArray(imgs)?imgs:imgs?[imgs]:[]).forEach(d=>parts.push({inline_data:{mime_type:'image/jpeg',data:d}}));(o.parts||[]).forEach(x=>parts.push(x));
+  const body={contents:[{parts}],generationConfig:{temperature:.2}};
+  if(o.tools)body.tools=o.tools;else body.generationConfig.responseMimeType='application/json';
+  const r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${S.model}:generateContent`,{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':S.key},body:JSON.stringify(body)});
   const j=await r.json();if(!r.ok)throw new Error(j.error?.message||('Error '+r.status));
   const t=(j.candidates?.[0]?.content?.parts||[]).map(p=>p.text||'').join('');
-  return JSON.parse(t.replace(/```json|```/g,'').trim());
+  const m=t.match(/\{[\s\S]*\}/);
+  return JSON.parse(m?m[0]:t);
 }
 const ITEMS=`"items":[{"name":string,"state":"raw"|"cooked"|"as is","grams":number,"cal":number,"p":number,"c":number,"f":number,"adds":[{"name":string,"grams":number,"cal":number,"p":number,"c":number,"f":number}]}]. Each food is its own item with its estimated weight in grams and the calories and protein/carbs/fat grams of the plain base food at that weight. "adds" lists what cooking and preparation add to THAT food (cooking oil, butter, sauce, dressing, breading, sugar), based on the cooking method; use an empty array if nothing is added. "state" is the condition the stated weight refers to. If the user says raw, uncooked, dry or weighed before cooking, use RAW values and state "raw". If they say cooked, or the food is shown cooked on a plate, use COOKED values and state "cooked". Raw and cooked values differ a lot per gram (chicken breast: raw about 120 kcal and 23 g protein per 100 g, cooked about 165 kcal and 31 g protein; dry rice or pasta about 350 kcal per 100 g, cooked about 130), so never use cooked values for a raw weight or the reverse. If the state is not given, assume the food as eaten (cooked) and say so in "state"; use "as is" for ready-made or packaged foods. Use integers.`;
 const PHOTO_P=n=>`Look at this photo. If it shows a nutrition facts label or table on packaging, return ONLY JSON {"type":"label","name":string,"basis_grams":number,"cal":number,"p":number,"c":number,"f":number}, using the PER 100 g column if present (basis_grams 100), otherwise the per-serving column (basis_grams = serving size in grams or ml); p=protein, c=carbohydrate, f=fat. Otherwise it is a meal: return ONLY JSON {"type":"meal","name":string,${ITEMS} ${n?'USER CORRECTION (follow it exactly, it overrides your own guesses): '+n:''}`;
@@ -159,7 +163,7 @@ async function analyze(note){
 
 /* ---------- editor ---------- */
 function newManual(){D={kind:'manual',name:'',items:[blank()],fav:false};editor()}
-const inputs=(o,fn)=>`<div class=g5>${[['grams','g'],['cal','kcal'],['p','P'],['c','C'],['f','F']].map(([k,l])=>`<div><label class="${k==='cal'?'k':k}">${l}</label><input type=number inputmode=decimal step=any value="${R(o[k])}" onchange="${fn}'${k}',this.value)"></div>`).join('')}</div>`;
+const inputs=(o,fn,qk='grams',ql='g')=>`<div class=g5>${[[qk,ql],['cal','kcal'],['p','P'],['c','C'],['f','F']].map(([k,l])=>`<div><label class="${k==='cal'?'k':k}">${l}</label><input type=number inputmode=decimal step=any value="${R(o[k])}" onchange="${fn}'${k}',this.value)"></div>`).join('')}</div>`;
 function editor(){
   if(D.time===undefined)D.time=new Date().toTimeString().slice(0,5);
   const b=sum(D.items,'base'),a=sum(D.items,'add'),t=sum(D.items);
@@ -183,8 +187,8 @@ function editor(){
   <div class=row style="margin-top:14px"><button class=pri style="flex:1" onclick="commit()">${D.editId?'Save changes':'Add to '+(day===ymd(new Date())?'today':'this day')}</button><button onclick="closeSheet()">Cancel</button></div>`);
 }
 function setv(i,k,v){
-  if(k==='name')i.name=v;else if(k==='on')i.on=v;
-  else if(k==='grams'){const o=+i.grams,g=Math.max(0,+v||0);if(o>0)['cal','p','c','f'].forEach(x=>i[x]=(+i[x]||0)*g/o);i.grams=g}
+  if(k==='name'||k==='unit')i[k]=v;else if(k==='on')i.on=v;
+  else if(k==='grams'||k==='qty'){const o=+i[k],g=Math.max(0,+v||0);if(o>0)['cal','p','c','f'].forEach(x=>i[x]=(+i[x]||0)*g/o);i[k]=g}
   else i[k]=+v||0;
 }
 function U(n,k,v){setv(D.items[n],k,v);editor()}
@@ -208,7 +212,7 @@ function commit(){
   if(D.editId){const k=L.findIndex(x=>x.id===D.editId);if(k>=0)L[k]=m;else L.push(m)}else L.push(m);
   if(D.fav)S.saved.push({id:uid(),name:m.name,items:clone(m.items)});
   if(D.kind==='text')txt='';
-  save();closeSheet();
+  const fr=D.fromRecipe;save();closeSheet();if(fr)goPage(1);
 }
 const findMeal=id=>(S.days[day]||[]).find(m=>m.id===id);
 function editMeal(id){const m=findMeal(id);D={kind:'manual',editId:id,name:m.name,time:m.time||'',items:clone(m.items),fav:false};editor()}
@@ -236,7 +240,7 @@ function openSettings(msg){
   <div class=row><button onclick="$('#bk').value=JSON.stringify(S)">Backup</button><button onclick="restore()">Restore</button></div>
   <div class=row style="margin-top:18px"><button class=pri style="flex:1" onclick="closeSheet()">Done</button></div>`);
 }
-function restore(){try{const o=JSON.parse($('#bk').value);if(!o.goals||!o.days)throw 0;Object.values(o.days).flat().concat(o.saved||[]).forEach(m=>m.items=mig(m.items));o.weights=o.weights||{};S=o;save();alert('Restored.');closeSheet();wRender()}catch(e){alert('That backup text is not valid.')}}
+function restore(){try{const o=JSON.parse($('#bk').value);if(!o.goals||!o.days)throw 0;Object.values(o.days).flat().concat(o.saved||[]).forEach(m=>m.items=mig(m.items));o.weights=o.weights||{};o.recipes=o.recipes||[];S=o;save();alert('Restored.');closeSheet();wRender()}catch(e){alert('That backup text is not valid.')}}
 
 
 /* ---------- weight tracking ---------- */
@@ -275,7 +279,90 @@ function wRender(){
 function wSave(){const v=parseFloat($('#wv').value);if(!(v>0&&v<500))return alert('Enter a valid weight.');S.weights[wd]=Math.round(v*10)/10;save();wRender()}
 function wDel(k){if(confirm('Delete this weigh-in?')){delete S.weights[k];save();wRender()}}
 
-render();wRender();
+/* ---------- recipes ---------- */
+S.recipes=S.recipes||[];
+let RC=null,pend=[],idea='',rnote='';
+const FMT=`Return ONLY JSON {"title":string,"servings":number,"ingredients":[{"name":string,"qty":number,"unit":string,"cal":number,"p":number,"c":number,"f":number}],"steps":[string],"changes":string}. cal/p/c/f are for the WHOLE quantity of that ingredient used in the recipe (not per 100 g), as integers. Use the units g, ml, tbsp, tsp, cup or pcs, and grams for meat, fish, grains and other solids. Use RAW or dry values for ingredients that get cooked in the recipe unless the ingredient says cooked. Include oil, butter, sauces and any seasoning with calories as ingredients. Steps are short and clear. "changes" is one short sentence on what you changed ("New recipe" for a new one).`;
+const strip=r=>({title:r.title,servings:r.servings,ingredients:r.ingredients,steps:r.steps});
+const BUILD_P=t=>`Build a recipe from what the user wrote. It may be a short idea, a full recipe, a link, or a mix. If it is a full recipe, keep its ingredients, amounts and steps as written and work out the macros. If it is an idea or a link, create a good recipe from it (take the ideas and style from links, do not copy word for word). Default to 2 servings unless stated. User input: "${t}". ${FMT}`;
+const REFINE_P=(r,note)=>`Current recipe JSON: ${JSON.stringify(strip(r))}. Earlier notes from the user about this recipe (context): ${(r.notes||[]).map(x=>x.t).join(' | ')||'none'}. NEW REQUEST from the user (follow it, it overrides your assumptions): "${note}". Update the recipe: swap or drop ingredients the user lacks, change the taste or style, fix problems they report after cooking, or match attached photos of the exact products or labels they use (use the real nutrition values, scaled to the quantity in the recipe). Keep everything else unless the change requires it. Return the full updated recipe. ${FMT}`;
+function urlOpts(t){const u=(t.match(/https?:\/\/[^\s)]+/g)||[]),yt=u.find(x=>/youtu\.?be/.test(x)),o={has:u.length>0};if(yt)o.parts=[{file_data:{file_uri:yt}}];if(u.some(x=>x!==yt))o.tools=[{url_context:{}}];return o}
+const normR=r=>({title:r.title||'Recipe',servings:Math.max(1,+r.servings||1),ingredients:(r.ingredients||[]).map(i=>({name:i.name||'Ingredient',qty:+i.qty||0,unit:i.unit||'g',cal:+i.cal||0,p:+i.p||0,c:+i.c||0,f:+i.f||0})),steps:(r.steps||[]).map(String),notes:[],changes:r.changes||''});
+const rsum=r=>r.ingredients.reduce((a,i)=>({cal:a.cal+i.cal,p:a.p+i.p,c:a.c+i.c,f:a.f+i.f}),{cal:0,p:0,c:0,f:0});
+const per=r=>{const t=rsum(r),s=r.servings||1;return{cal:t.cal/s,p:t.p/s,c:t.c/s,f:t.f/s}};
+const fq=q=>String(+(+q).toFixed(q<10?1:0));
+function addPhotos(cb){const i=document.createElement('input');i.type='file';i.accept='image/*';i.multiple=true;i.onchange=async()=>{if(!i.files.length)return;try{for(const f of i.files)pend.push(await compress(f))}catch(e){err=e.message}cb()};i.click()}
+
+function rRender(){
+  $('#rc').innerHTML=`
+  <div class=card><label class=l style="margin-top:0">Build a recipe</label>
+    <textarea placeholder="Type an idea, paste a recipe, or paste a link (YouTube or a recipe page)" oninput="idea=this.value" style="margin-top:6px;height:90px">${esc(idea)}</textarea>
+    <div class=row><button class=pri style="flex:1" onclick="rBuild()">Build recipe</button></div></div>
+  ${S.recipes.length?S.recipes.map(r=>{const p=per(r);return `<div class=card onclick="rView('${r.id}')" style="cursor:pointer"><div class=mh><h3>${esc(r.title)}</h3><b class=k>${R(p.cal)} kcal</b></div><div class=mu>${r.servings} serving${r.servings==1?'':'s'} · ${mac(p)}</div></div>`}).join(''):'<div class=mu style="text-align:center;padding:16px">No recipes yet.</div>'}`;
+}
+async function rBuild(){
+  if(!idea.trim())return;
+  if(needKey())return;
+  sheet('<div class=msg>Building your recipe…</div>');
+  const o=urlOpts(idea);
+  try{const r=normR(await ai(BUILD_P(idea.trim()),[],o));r.id=uid();S.recipes.unshift(r);save();idea='';RC=r;rShow()}
+  catch(e){sheet(`<div class=err>${esc('Could not build the recipe: '+e.message+(o.has?' If a link was the problem, paste the recipe text into the box instead.':''))}</div><button onclick="closeSheet()">Close</button>`)}
+}
+function rView(id){RC=S.recipes.find(x=>x.id===id);pend=[];rShow()}
+function rShow(){
+  const t=rsum(RC),p=per(RC);
+  sheet(`<div class=mh><h2>${esc(RC.title)}</h2><button class=sm onclick="closeSheet()">Close</button></div>
+  <div class=card><div class=mu>Per serving · ${RC.servings} serving${RC.servings==1?'':'s'}</div><div class="big k">${R(p.cal)} <small class=mu>kcal</small></div><div style="margin-top:4px">${mac(p)}</div><div class=mu style="margin-top:6px">Whole recipe: ${R(t.cal)} kcal</div></div>
+  <div class=card><label class=l style="margin-top:0">Ingredients</label>${RC.ingredients.map(i=>`<div class=li><span>${esc(i.name)}</span><span>${fq(i.qty)} ${esc(i.unit)}</span></div>`).join('')}</div>
+  <div class=card><label class=l style="margin-top:0">Instructions</label><ol>${RC.steps.map(s=>`<li>${esc(s)}</li>`).join('')}</ol></div>
+  <div class=r><span class=mu style="white-space:nowrap">Servings eaten</span><input id=se type=number step=0.5 min=0.5 value=1 style="width:80px;flex:none"><button class=pri style="flex:1" onclick="rAdd()">Add to tracker</button></div>
+  <div class=row><button style="flex:1" onclick="rEdit()">Edit and adjust</button><button class=del onclick="rDel()">Delete</button></div>`);
+}
+function rAdd(){
+  const se=Math.max(.1,+$('#se').value||1),k=se/(RC.servings||1);
+  const items=RC.ingredients.map(i=>{const w=i.unit==='g'||i.unit==='ml',q=i.qty*k;return{name:w?i.name:`${i.name} (${fq(q)} ${i.unit})`,state:'as is',grams:w?+q.toFixed(1):0,cal:i.cal*k,p:i.p*k,c:i.c*k,f:i.f*k,adds:[]}});
+  D={kind:'manual',name:se===1?RC.title:`${RC.title} (${se} servings)`,items,fav:false,fromRecipe:true};editor();
+}
+function rDel(){if(confirm('Delete this recipe?')){S.recipes=S.recipes.filter(x=>x.id!==RC.id);save();closeSheet()}}
+function rEdit(){pend=[];rnote='';err='';rEditor()}
+function rEditor(){
+  const p=per(RC);
+  const ir=(i,n)=>`<div class=it><div class=r><input value="${esc(i.name)}" placeholder="Ingredient" onchange="RU(${n},'name',this.value)"><input value="${esc(i.unit)}" style="width:64px;flex:none" onchange="RU(${n},'unit',this.value)"><button class="sm del" onclick="RX(${n})">✕</button></div>${inputs(i,`RU(${n},`,'qty','amt')}</div>`;
+  sheet(`<h2>Edit recipe</h2>
+  <input value="${esc(RC.title)}" onchange="RC.title=this.value;save()">
+  <div class=r style="margin-top:8px"><span class=mu>Servings</span><input type=number min=1 step=1 value="${RC.servings}" style="width:90px;flex:none" onchange="RC.servings=Math.max(1,+this.value||1);save();rEditor()"></div>
+  <div class=card style="margin-top:10px"><div class=mu>Per serving</div><div><b class=k>${R(p.cal)} kcal</b> · ${mac(p)}</div></div>
+  <div class=hint>Changing an amount rescales that ingredient's macros. Edit any number directly to override it.</div>
+  ${RC.ingredients.map(ir).join('')}
+  <div class=row><button class=sm onclick="RC.ingredients.push({name:'',qty:100,unit:'g',cal:0,p:0,c:0,f:0});save();rEditor()">+ Ingredient</button></div>
+  <label class=l>Instructions</label>
+  ${RC.steps.map((s,n)=>`<div class=r style="margin-bottom:6px;align-items:flex-start"><textarea onchange="RC.steps[${n}]=this.value;save()">${esc(s)}</textarea><button class="sm del" onclick="RC.steps.splice(${n},1);save();rEditor()">✕</button></div>`).join('')}
+  <div class=row><button class=sm onclick="RC.steps.push('');save();rEditor()">+ Step</button></div>
+  <label class=l>Notes: tell me what to change</label>
+  <textarea id=rn oninput="rnote=this.value" placeholder="e.g. I don't have cream, make it spicier, came out too dry last time, use the product in my photo">${esc(rnote)}</textarea>
+  ${err?`<div class=err>${esc(err)}</div>`:''}
+  <div class=row><button class=pri style="flex:1" onclick="rUpdate()">Update recipe${pend.length?' ('+pend.length+' photo'+(pend.length>1?'s':'')+')':''}</button></div>
+  <label class=l>Photos of what you used</label>
+  <div class=row style="margin-top:6px"><button style="flex:1" onclick="addPhotos(rUpdate)">Add photo of a product or label</button></div>
+  <div class=hint>Each photo is matched to its ingredient in this recipe and replaces the estimate with the exact macros, scaled to your amount.</div>
+  ${RC.changes?`<div class=hint style="margin-top:10px">Last change: ${esc(RC.changes)}</div>`:''}
+  ${(RC.notes||[]).slice(-5).reverse().map(x=>`<div class=hint>${fd(x.d)}: ${esc(x.t)}</div>`).join('')}
+  <div class=row style="margin-top:14px"><button class=pri style="flex:1" onclick="save();rShow()">Done</button></div>`);
+}
+async function rUpdate(){
+  const note=($('#rn').value||'').trim();
+  if(!note&&!pend.length)return;
+  if(!S.key){err='Add your API key in Settings first.';return rEditor()}
+  const n=note||'The attached photos are products or nutrition labels of ingredients I actually used. Match each photo to the corresponding ingredient in the recipe and use its exact nutrition values (scale per-100g or per-serving label values to the quantity in the recipe). For a food without a label, identify it and use correct values for the state shown. Rename the ingredient to the product name if it is clear.',o=urlOpts(n);
+  sheet('<div class=msg>Updating recipe…</div>');
+  try{const r=normR(await ai(REFINE_P(RC,n),pend,o));r.id=RC.id;r.notes=[...(RC.notes||[]),{d:ymd(new Date()),t:n}];const k=S.recipes.findIndex(x=>x.id===RC.id);S.recipes[k]=r;RC=r;pend=[];rnote='';err='';save()}
+  catch(e){err='Update failed: '+e.message+(pend.length?' Your photos are kept: tap Update recipe to retry.':'')}
+  rEditor();
+}
+function RU(n,k,v){setv(RC.ingredients[n],k,v);save();rEditor()}
+function RX(n){RC.ingredients.splice(n,1);save();rEditor()}
+
+render();wRender();rRender();pg.scrollLeft=pg.clientWidth;
 </script>
 </body>
 </html>
